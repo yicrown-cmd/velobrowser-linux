@@ -3,6 +3,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "linux")]
+mod linux;
+
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use webview2_com::{
@@ -997,7 +1000,10 @@ fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
 }
 
 #[cfg(not(windows))]
-fn attach_shortcuts(_app: &AppHandle, _webview: &Webview) {}
+fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
+    #[cfg(target_os = "linux")]
+    linux::attach_shortcuts(app, webview);
+}
 
 // --- Popup pencereleri (giris/odeme) -----------------------------------------
 
@@ -1046,7 +1052,10 @@ static DOWNLOADS: AtomicU32 = AtomicU32::new(0);
 #[tauri::command]
 async fn open_downloads(app: AppHandle) -> Result<(), String> {
     let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
     std::process::Command::new("explorer").arg(dir).spawn().map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    tauri_plugin_opener::open_path(dir, None::<&str>).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -1083,6 +1092,8 @@ fn content_bounds(window: &Window) -> tauri::Result<Rect> {
 }
 
 fn layout(window: &Window) {
+    #[cfg(target_os = "linux")]
+    linux::layout(window.app_handle());
     let Ok(bounds) = content_bounds(window) else { return };
     for webview in window.webviews() {
         if webview.label().starts_with("tab-") {
@@ -1107,7 +1118,8 @@ fn create_webview(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
 
     let mut builder = WebviewBuilder::new(label(id), WebviewUrl::External(url))
         .initialization_script(blocker_script(adblock))
-        .zoom_hotkeys_enabled(true)
+        // Linux'ta yakinlastirma linux.rs icinde.
+        .zoom_hotkeys_enabled(cfg!(windows))
         .incognito(private)
         .on_download(move |_, event| {
             match event {
@@ -1244,6 +1256,8 @@ fn activate(app: &AppHandle, id: u32) -> Result<(), String> {
             let _ = ui.set_focus();
         }
     }
+    #[cfg(target_os = "linux")]
+    linux::layout(app);
     Ok(())
 }
 
@@ -1750,6 +1764,8 @@ async fn set_overlay(app: AppHandle, visible: bool) -> Result<(), String> {
     if let Ok(webview) = active_webview(&app) {
         if visible { webview.hide() } else { webview.show() }.map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "linux")]
+    linux::layout(&app);
     Ok(())
 }
 
@@ -1818,6 +1834,8 @@ fn wake_active_after_restore(app: &AppHandle) {
             let _ = webview.set_focus();
         }
     }
+    #[cfg(target_os = "linux")]
+    linux::layout(app);
     publish(app);
 }
 
