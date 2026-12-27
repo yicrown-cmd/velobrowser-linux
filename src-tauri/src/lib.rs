@@ -1359,7 +1359,7 @@ fn search_url(engine: &str, query: &str) -> Result<Url, String> {
     let (base, key) = match engine {
         "google" => ("https://www.google.com/search", "q"),
         "duckduckgo" => ("https://duckduckgo.com/", "q"),
-        "startpage" => ("https://www.startpage.com/sp/search", "query"),
+        "tor" => ("https://ahmia.fi/search/", "q"),
         _ => ("https://search.brave.com/search", "q"),
     };
     Url::parse_with_params(base, &[(key, query)]).map_err(|e| e.to_string())

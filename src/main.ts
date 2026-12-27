@@ -23,7 +23,7 @@ interface Snapshot {
   accent: string;
 }
 
-type Engine = "google" | "brave" | "duckduckgo" | "startpage";
+type Engine = "google" | "brave" | "duckduckgo" | "tor";
 const DEFAULT_ENGINE: Engine = "brave";
 
 function el<T extends HTMLElement>(id: string): T {
@@ -66,7 +66,7 @@ function call(command: string, args?: Record<string, unknown>): void {
 }
 
 function normalizeEngine(value: string | null): Engine {
-  if (value === "google" || value === "duckduckgo" || value === "startpage" || value === "brave") return value;
+  if (value === "google" || value === "duckduckgo" || value === "tor" || value === "brave") return value;
   return DEFAULT_ENGINE;
 }
 

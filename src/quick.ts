@@ -97,7 +97,7 @@ export function initQuick({ go, cover, isPrivate }: Options) {
 
   function paint(): void {
     const engine = localStorage.getItem("engine") ?? "brave";
-    const names: Record<string, string> = { google: "Google", brave: "Brave", duckduckgo: "DuckDuckGo", startpage: "Startpage" };
+    const names: Record<string, string> = { google: "Google", brave: "Brave", duckduckgo: "DuckDuckGo", tor: "Tor (Ahmia)" };
     box.replaceChildren(...items.map((item, i) => {
       const row = node("div", i === selected ? "q-row on" : "q-row");
       const v = item.visit;
