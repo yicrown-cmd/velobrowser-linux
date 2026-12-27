@@ -1149,7 +1149,7 @@ fn create_webview(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
                     }
                 }
                 DownloadEvent::Finished { url, path, success } => {
-                    let _ = DOWNLOADS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
+                    let _ = DOWNLOADS.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
                     if !private {
                         let state = if success { "done" } else { "failed" };
                         let size = path.and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());

@@ -1,7 +1,7 @@
 {
     "$schema":  "https://schema.tauri.app/config/2",
     "productName":  "Velo",
-    "version":  "0.1.1",
+    "version":  "0.1.2",
     "identifier":  "com.yicrown.velobrowser",
     "build":  {
                   "beforeDevCommand":  "npm run dev",
@@ -47,12 +47,26 @@
                                                 "installMode":  "currentUser"
                                             }
                                },
+                   "linux":  {
+                                 "deb":  {
+                                             "depends":  [
+                                                             "libwebkit2gtk-4.1-0",
+                                                             "libgtk-3-0",
+                                                             "libayatana-appindicator3-1",
+                                                             "gstreamer1.0-plugins-base",
+                                                             "gstreamer1.0-plugins-good",
+                                                             "gstreamer1.0-plugins-bad",
+                                                             "gstreamer1.0-plugins-ugly",
+                                                             "gstreamer1.0-libav"
+                                                         ]
+                                         }
+                             },
                    "createUpdaterArtifacts":  true
                },
     "plugins":  {
                     "updater":  {
                                     "endpoints":  [
-                                                      "https://github.com/yicrown-cmd/velo-releases/releases/latest/download/latest.json"
+                                                      "https://github.com/yicrown-cmd/velobrowser-linux/releases/latest/download/latest.json"
                                                   ],
                                     "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY4MkRCMEYyQzJDMEE4QjkKUldTNXFNREM4ckF0YUpMZHZIdG5iWUFrWHpCaWFKYlBlcDltKytvYnJlcC9UbndkZUoxcUdVN2kK",
                                     "windows":  {

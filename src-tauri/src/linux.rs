@@ -224,6 +224,7 @@ fn add_filter_to_manager(manager: &UserContentManager, filter: &ContentFilter) {
 }
 
 struct SaveContext {
+    app: AppHandle,
     store: *mut ffi::WebKitUserContentFilterStore,
     manager: UserContentManager,
 }
@@ -246,7 +247,9 @@ unsafe extern "C" fn on_filter_saved(
         return;
     }
     let filter = ContentFilter(raw_filter);
-    add_filter_to_manager(&ctx.manager, &filter);
+    if with_browser(&ctx.app, |b| !b.adblock_off) {
+        add_filter_to_manager(&ctx.manager, &filter);
+    }
     FILTER.with(|f| *f.borrow_mut() = Some(filter));
 }
 
@@ -256,6 +259,7 @@ fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
         .app_local_data_dir()
         .ok()
         .map(|p| p.join("content-filters"));
+    let filter_app = app.clone();
     let result = webview.with_webview(move |platform| {
         let Some(manager) = platform.inner().user_content_manager() else { return };
         if !enabled {
@@ -283,6 +287,7 @@ fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
         let Ok(id_c) = CString::new(FILTER_ID) else { return };
         let source = webkit2gtk::glib::Bytes::from_owned(content_blocker_json().into_bytes());
         let ctx = Box::into_raw(Box::new(SaveContext {
+            app: filter_app,
             store: store_ptr,
             manager,
         }));
@@ -328,10 +333,12 @@ pub fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
         // Video (MSE / MediaCapabilities) ve RAM kullanim ayarlari.
         if tab_id.is_some() {
             if let Some(settings) = WebViewExt::settings(&view) {
+                settings.set_enable_media(true);
                 settings.set_enable_mediasource(true);
                 settings.set_enable_media_capabilities(true);
                 settings.set_enable_media_stream(true);
                 settings.set_enable_webaudio(true);
+                settings.set_enable_encrypted_media(true);
                 settings.set_media_playback_requires_user_gesture(false);
             }
             if let Some(context) = WebViewExt::context(&view) {
