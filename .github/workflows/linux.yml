@@ -59,6 +59,11 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         with:
           args: --bundles appimage,deb
+          tagName: v__VERSION__
+          releaseName: "Velo Linux v__VERSION__"
+          releaseBody: "Velo Linux guncellemesi"
+          releaseDraft: false
+          prerelease: false
 
       - name: Derlenen dosyalari indirilebilir yap
         uses: actions/upload-artifact@v4
