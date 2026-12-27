@@ -409,6 +409,15 @@ const BLOCKER_JS: &str = r#"
   Object.defineProperty(window, '__velo', {
     value: Object.freeze({
       setEnabled(on) { enabled = on; sweep(); },
+      favicon() {
+        const icon = document.querySelector(
+          'link[rel~="icon"][href], link[rel="shortcut icon"][href], link[rel="apple-touch-icon"][href]'
+        );
+        if (icon) {
+          try { return new URL(icon.getAttribute('href'), location.href).href; } catch {}
+        }
+        return /^https?:$/.test(location.protocol) ? location.origin + '/favicon.ico' : '';
+      },
       status() {
         const playing = [...document.querySelectorAll('video,audio')].some((m) => !m.paused && !m.ended);
         const m = [...document.querySelectorAll('video,audio')]
@@ -793,6 +802,9 @@ async fn find_in_page(app: AppHandle, action: String, term: String) -> Result<()
     }
     #[cfg(not(windows))]
     {
+        #[cfg(target_os = "linux")]
+        linux::find_in_page(&app, &webview, action, term);
+        #[cfg(not(target_os = "linux"))]
         let _ = (term, &action);
     }
     if stop {
@@ -1125,14 +1137,18 @@ fn create_webview(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
             match event {
                 DownloadEvent::Requested { url, destination } => {
                     DOWNLOADS.fetch_add(1, Ordering::Relaxed);
-                    let name = destination.file_name().map(|n| n.to_string_lossy().into_owned());
-                    let _ = download_app.emit_to("main", "download", (url.to_string(), name, "started", None::<u64>));
+                    if !private {
+                        let name = destination.file_name().map(|n| n.to_string_lossy().into_owned());
+                        let _ = download_app.emit_to("main", "download", (url.to_string(), name, "started", None::<u64>));
+                    }
                 }
                 DownloadEvent::Finished { url, path, success } => {
                     let _ = DOWNLOADS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1));
-                    let state = if success { "done" } else { "failed" };
-                    let size = path.and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
-                    let _ = download_app.emit_to("main", "download", (url.to_string(), None::<String>, state, size));
+                    if !private {
+                        let state = if success { "done" } else { "failed" };
+                        let size = path.and_then(|p| std::fs::metadata(p).ok()).map(|m| m.len());
+                        let _ = download_app.emit_to("main", "download", (url.to_string(), None::<String>, state, size));
+                    }
                 }
                 _ => {}
             }
@@ -1155,14 +1171,41 @@ fn create_webview(app: &AppHandle, id: u32, url: Url) -> Result<(), String> {
             let url = payload.url().to_string();
             let started = matches!(payload.event(), PageLoadEvent::Started);
             with_tab(&load_app, id, |tab| {
-                tab.url = url;
+                tab.url = url.clone();
                 if started {
                     tab.page_blocked = 0;
                     tab.busy = false;
+                    tab.favicon.clear();
                 }
             });
             let on = with_browser(&load_app, |b| !b.adblock_off);
             let _ = webview.eval(format!("window.__velo?.setEnabled({on})"));
+            #[cfg(not(windows))]
+            if !started && url.starts_with("http") {
+                let fav_app = load_app.clone();
+                let _ = webview.eval_with_callback(
+                    "window.__velo ? window.__velo.favicon() : ''",
+                    move |json| {
+                        if let Ok(serde_json::Value::String(fav)) = serde_json::from_str::<serde_json::Value>(&json)
+                            && !fav.is_empty()
+                        {
+                            let changed = with_browser(&fav_app, |b| {
+                                let Some(tab) = b.tabs.iter_mut().find(|t| t.id == id) else {
+                                    return false;
+                                };
+                                if tab.favicon == fav {
+                                    return false;
+                                }
+                                tab.favicon = fav;
+                                true
+                            });
+                            if changed {
+                                publish(&fav_app);
+                            }
+                        }
+                    },
+                );
+            }
             publish(&load_app);
         })
         .on_document_title_changed(move |_, title| {
@@ -1539,6 +1582,8 @@ async fn set_adblock(app: AppHandle, enabled: bool) -> Result<(), String> {
     let state = app.state::<Shared>();
     let _ops = lock(&state.ops);
     with_browser(&app, |b| b.adblock_off = !enabled);
+    #[cfg(target_os = "linux")]
+    linux::set_adblock(&app, enabled);
     if let Ok(webview) = active_webview(&app) {
         let _ = webview.reload();
     }
@@ -1568,7 +1613,12 @@ fn set_muted(webview: &Webview, muted: bool) {
 }
 
 #[cfg(not(windows))]
-fn set_muted(_webview: &Webview, _muted: bool) {}
+fn set_muted(webview: &Webview, muted: bool) {
+    #[cfg(target_os = "linux")]
+    linux::set_muted(webview, muted);
+    #[cfg(not(target_os = "linux"))]
+    let _ = (webview, muted);
+}
 
 #[tauri::command]
 async fn move_tab(app: AppHandle, id: u32, target: u32) -> Result<(), String> {

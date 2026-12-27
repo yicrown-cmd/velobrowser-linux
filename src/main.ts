@@ -103,6 +103,9 @@ function tabItem(tab: Tab, active: boolean): HTMLLIElement {
   if (icon instanceof HTMLImageElement) {
     icon.src = tab.favicon;
     icon.alt = "";
+    icon.addEventListener("error", () => {
+      icon.style.visibility = "hidden";
+    }, { once: true });
   }
   main.append(icon, title);
 
@@ -786,7 +789,7 @@ void (async () => {
   await listen<[number, number]>("find-count", ({ payload: [current, total] }) => {
     findCount.textContent = `${current}/${total}`;
   });
-  await listen<string>("find-error", () => showError("Bu WebView2 sürümünde arama desteklenmiyor"));
+  await listen<string>("find-error", () => showError("Bu sürümde sayfada arama desteklenmiyor"));
   await listen<boolean>("maximized", ({ payload }) => {
     document.body.classList.toggle("maximized", payload);
   });

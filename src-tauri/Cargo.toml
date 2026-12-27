@@ -1,6 +1,6 @@
 [package]
 name = "velobrowser"
-version = "0.1.0"
+version = "0.2.0"
 description = "A Tauri App"
 authors = ["you"]
 edition = "2024"
@@ -32,7 +32,7 @@ windows = { version = "0.62", features = ["Win32_System_Registry", "Win32_UI_Inp
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
-webkit2gtk = "2.0"
+webkit2gtk = { version = "2.0", features = ["v2_30"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

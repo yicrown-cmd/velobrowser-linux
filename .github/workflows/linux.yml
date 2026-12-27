@@ -1,13 +1,19 @@
-name: Linux Derleme (Test)
+name: Linux Derleme ve Yayinlama
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
+    tags:
+      - 'v*'
 
 jobs:
   build-linux:
+    permissions:
+      contents: write
     runs-on: ubuntu-22.04
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
     steps:
       - name: Kodu indir
         uses: actions/checkout@v4
@@ -38,15 +44,28 @@ jobs:
       - name: JavaScript paketlerini kur
         run: npm install
 
-      - name: Velo Linux paketlerini derle (.AppImage ve .deb)
+      - name: Velo Linux test paketlerini derle (imza anahtari yoksa)
+        if: env.HAS_SIGNING_KEY != 'true'
         uses: tauri-apps/tauri-action@v0
         with:
           args: --bundles appimage,deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
+      - name: Velo Linux imzali paketlerini ve guncelleme dosyalarini derle
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: --bundles appimage,deb
+
       - name: Derlenen dosyalari indirilebilir yap
         uses: actions/upload-artifact@v4
         with:
-          name: velo-linux-test
+          name: velo-linux-build
           path: |
             src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz
+            src-tauri/target/release/bundle/appimage/*.AppImage.tar.gz.sig
             src-tauri/target/release/bundle/deb/*.deb

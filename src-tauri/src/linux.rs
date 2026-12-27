@@ -1,12 +1,59 @@
 // VeloBrowser - Linux (GTK / WebKitGTK) duzeltmeleri.
 // Konum: src-tauri/src/linux.rs
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
 use gtk::gdk::{self, ModifierType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Emitter, Manager, Webview};
+use webkit2gtk::{
+    FindControllerExt, FindOptions, UserContentFilter, UserContentFilterStore,
+    UserContentManagerExt, WebViewExt,
+};
 
-use crate::{Shortcut, run_shortcut, set_zoom, topbar_h};
+use crate::{Shortcut, run_shortcut, set_zoom, topbar_h, with_browser};
+
+const FILTER_ID: &str = "velo-adblock";
+
+thread_local! {
+    static FILTER_STORE: RefCell<Option<UserContentFilterStore>> = const { RefCell::new(None) };
+    static FILTER: RefCell<Option<UserContentFilter>> = const { RefCell::new(None) };
+}
+
+#[derive(Default)]
+struct FindState {
+    current: u32,
+    total: u32,
+}
+
+fn find_states() -> &'static Mutex<HashMap<u32, FindState>> {
+    static STATES: OnceLock<Mutex<HashMap<u32, FindState>>> = OnceLock::new();
+    STATES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn emit_find_count(app: &AppHandle, id: u32, current: u32, total: u32) {
+    if with_browser(app, |b| b.active) != id {
+        return;
+    }
+    let _ = app.emit_to("main", "find-count", (current, total));
+}
+
+fn set_find_state(app: &AppHandle, id: u32, update: impl FnOnce(&mut FindState)) {
+    let (current, total) = {
+        let mut map = find_states().lock().unwrap_or_else(|e| e.into_inner());
+        let state = map.entry(id).or_default();
+        update(state);
+        (state.current, state.total)
+    };
+    emit_find_count(app, id, current, total);
+}
+
+fn tab_id_of(webview: &Webview) -> Option<u32> {
+    webview.label().strip_prefix("tab-")?.parse::<u32>().ok()
+}
 
 /// GtkBox, webview'lara verilen konum ve boyutu yok sayar. Bu yuzden hepsi bir
 /// GtkOverlay'e tasinir: arayuz altta tum pencereyi kaplar, sekmeler onun ustunde
@@ -68,11 +115,191 @@ fn zoom(app: &AppHandle, step: i32) {
     });
 }
 
-/// Odak web sayfasindayken de kisayollar calissin.
+/// Sekmenin sesini acar veya kapatir.
+pub fn set_muted(webview: &Webview, muted: bool) {
+    let result = webview.with_webview(move |platform| {
+        platform.inner().set_is_muted(muted);
+    });
+    if let Err(error) = result {
+        eprintln!("linux ses kapatma hatasi: {error}");
+    }
+}
+
+/// Sayfada arama (WebKitGTK FindController).
+pub fn find_in_page(app: &AppHandle, webview: &Webview, action: String, term: String) {
+    let Some(id) = tab_id_of(webview) else { return };
+    let events = app.clone();
+    let result = webview.with_webview(move |platform| {
+        let Some(find) = platform.inner().find_controller() else {
+            let _ = events.emit_to("main", "find-error", "FindController bulunamadi");
+            return;
+        };
+        match action.as_str() {
+            "next" => {
+                find.search_next();
+                set_find_state(&events, id, |s| {
+                    if s.total > 0 {
+                        s.current = if s.current >= s.total { 1 } else { s.current + 1 };
+                    }
+                });
+            }
+            "prev" => {
+                find.search_previous();
+                set_find_state(&events, id, |s| {
+                    if s.total > 0 {
+                        s.current = if s.current <= 1 { s.total } else { s.current - 1 };
+                    }
+                });
+            }
+            "start" => {
+                find.search_finish();
+                set_find_state(&events, id, |s| {
+                    s.current = 0;
+                    s.total = 0;
+                });
+                if term.is_empty() {
+                    return;
+                }
+                let options =
+                    (FindOptions::CASE_INSENSITIVE | FindOptions::WRAP_AROUND).bits();
+                find.count_matches(&term, options, 10_000);
+                find.search(&term, options, 10_000);
+            }
+            _ => {
+                find.search_finish();
+                set_find_state(&events, id, |s| {
+                    s.current = 0;
+                    s.total = 0;
+                });
+            }
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("linux arama hatasi: {error}");
+    }
+}
+
+/// WebKit Content Blocker JSON kurallarini BLOCKED_HOSTS listesinden uretir.
+fn content_blocker_json() -> String {
+    let rules: Vec<serde_json::Value> = crate::BLOCKED_HOSTS
+        .iter()
+        .map(|host| {
+            let escaped = host.replace('.', r"\.");
+            serde_json::json!({
+                "trigger": {
+                    "url-filter": format!(r"^https?://([^/]+\.)?{escaped}([:/]|$)")
+                },
+                "action": {
+                    "type": "block"
+                }
+            })
+        })
+        .collect();
+    serde_json::to_string(&rules).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
+    let cache_dir = app
+        .path()
+        .app_local_data_dir()
+        .ok()
+        .map(|p| p.join("content-filters"));
+    let result = webview.with_webview(move |platform| {
+        let Some(manager) = platform.inner().user_content_manager() else { return };
+        if !enabled {
+            manager.remove_filter_by_id(FILTER_ID);
+            return;
+        }
+        if let Some(filter) = FILTER.with(|f| f.borrow().clone()) {
+            manager.add_filter(&filter);
+            return;
+        }
+        let Some(cache_dir) = cache_dir else { return };
+        let store = FILTER_STORE.with(|s| {
+            let mut slot = s.borrow_mut();
+            slot.get_or_insert_with(|| {
+                let _ = std::fs::create_dir_all(&cache_dir);
+                UserContentFilterStore::new(&cache_dir.to_string_lossy())
+            })
+            .clone()
+        });
+        let source = gtk::glib::Bytes::from_owned(content_blocker_json().into_bytes());
+        let manager = manager.clone();
+        store.save(
+            FILTER_ID,
+            &source,
+            None::<&gtk::gio::Cancellable>,
+            move |res| match res {
+                Ok(filter) => {
+                    FILTER.with(|f| *f.borrow_mut() = Some(filter.clone()));
+                    manager.add_filter(&filter);
+                }
+                Err(error) => {
+                    eprintln!("linux ag engelleyici derlenemedi: {error}");
+                }
+            },
+        );
+    });
+    if let Err(error) = result {
+        eprintln!("linux ag engelleyici kurulamadi: {error}");
+    }
+}
+
+/// Acik tum sekmelerde ag seviyesinde engelleyiciyi acar/kapatir.
+pub fn set_adblock(app: &AppHandle, enabled: bool) {
+    let Some(window) = app.get_window("main") else { return };
+    for webview in window.webviews() {
+        if webview.label().starts_with("tab-") {
+            apply_filter(app, &webview, enabled);
+        }
+    }
+}
+
+/// Odak web sayfasindayken de kisayollar calissin; sekme icin arama ve ag
+/// seviyesinde engelleyici baglansin.
 pub fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
+    let tab_id = tab_id_of(webview);
+    if tab_id.is_some() {
+        let enabled = with_browser(app, |b| !b.adblock_off);
+        apply_filter(app, webview, enabled);
+    }
+
     let app = app.clone();
     let result = webview.with_webview(move |platform| {
         let view = platform.inner();
+
+        // Sayfada arama sonuc sayaci sinyalleri.
+        if let Some(id) = tab_id
+            && let Some(find) = view.find_controller()
+        {
+            let a = app.clone();
+            find.connect_counted_matches(move |_, match_count| {
+                set_find_state(&a, id, |s| {
+                    s.total = match_count;
+                    if match_count == 0 {
+                        s.current = 0;
+                    } else if s.current == 0 || s.current > match_count {
+                        s.current = 1;
+                    }
+                });
+            });
+            let a = app.clone();
+            find.connect_found_text(move |_, _| {
+                set_find_state(&a, id, |s| {
+                    if s.current == 0 {
+                        s.current = 1;
+                    }
+                });
+            });
+            let a = app.clone();
+            find.connect_failed_to_find_text(move |_| {
+                set_find_state(&a, id, |s| {
+                    s.current = 0;
+                    s.total = 0;
+                });
+            });
+        }
+
         // Ctrl + fare tekerlegi ile yakinlastirma.
         let scroll_app = app.clone();
         view.connect_scroll_event(move |_, event| {
