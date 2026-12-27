@@ -9,10 +9,10 @@ use gtk::gdk::{self, ModifierType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use tauri::{AppHandle, Emitter, Manager, Webview};
-use webkit2gtk::{
-    CacheModel, FindControllerExt, FindOptions, SettingsExt, UserContentFilter,
-    UserContentFilterStore, UserContentManagerExt, WebContextExt, WebViewExt,
+use webkit2gtk::traits::{
+    FindControllerExt, SettingsExt, UserContentManagerExt, WebContextExt, WebViewExt,
 };
+use webkit2gtk::{CacheModel, FindOptions, UserContentFilter, UserContentFilterStore};
 
 use crate::{Shortcut, run_shortcut, set_zoom, topbar_h, with_browser};
 
@@ -207,11 +207,11 @@ fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
     let result = webview.with_webview(move |platform| {
         let Some(manager) = platform.inner().user_content_manager() else { return };
         if !enabled {
-            manager.remove_filter_by_id(FILTER_ID);
+            UserContentManagerExt::remove_filter_by_id(&manager, FILTER_ID);
             return;
         }
         if let Some(filter) = FILTER.with(|f| f.borrow().clone()) {
-            manager.add_filter(&filter);
+            UserContentManagerExt::add_filter(&manager, &filter);
             return;
         }
         let Some(cache_dir) = cache_dir else { return };
@@ -232,7 +232,7 @@ fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
             move |res| match res {
                 Ok(filter) => {
                     FILTER.with(|f| *f.borrow_mut() = Some(filter.clone()));
-                    manager.add_filter(&filter);
+                    UserContentManagerExt::add_filter(&manager, &filter);
                 }
                 Err(error) => {
                     eprintln!("linux ag engelleyici derlenemedi: {error}");
