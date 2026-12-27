@@ -3,24 +3,43 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::ffi::CString;
 use std::sync::{Mutex, OnceLock};
 
 use gtk::gdk::{self, ModifierType};
 use gtk::glib::Propagation;
 use gtk::prelude::*;
 use tauri::{AppHandle, Emitter, Manager, Webview};
-use webkit2gtk::traits::{
-    FindControllerExt, SettingsExt, UserContentManagerExt, WebContextExt, WebViewExt,
+use webkit2gtk::glib::translate::{ToGlibPtr, from_glib_full};
+use webkit2gtk::{
+    CacheModel, FindControllerExt, FindOptions, SettingsExt, UserContentManager,
+    UserContentManagerExt, WebContextExt, WebViewExt, ffi,
 };
-use webkit2gtk::{CacheModel, FindOptions, UserContentFilter, UserContentFilterStore};
 
 use crate::{Shortcut, run_shortcut, set_zoom, topbar_h, with_browser};
 
 const FILTER_ID: &str = "velo-adblock";
 
+struct ContentFilter(*mut ffi::WebKitUserContentFilter);
+
+impl Clone for ContentFilter {
+    fn clone(&self) -> Self {
+        unsafe { Self(ffi::webkit_user_content_filter_ref(self.0)) }
+    }
+}
+
+impl Drop for ContentFilter {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { ffi::webkit_user_content_filter_unref(self.0) };
+        }
+    }
+}
+
 thread_local! {
-    static FILTER_STORE: RefCell<Option<UserContentFilterStore>> = const { RefCell::new(None) };
-    static FILTER: RefCell<Option<UserContentFilter>> = const { RefCell::new(None) };
+    static FILTER_STORE: RefCell<*mut ffi::WebKitUserContentFilterStore> =
+        const { RefCell::new(std::ptr::null_mut()) };
+    static FILTER: RefCell<Option<ContentFilter>> = const { RefCell::new(None) };
 }
 
 #[derive(Default)]
@@ -160,8 +179,7 @@ pub fn find_in_page(app: &AppHandle, webview: &Webview, action: String, term: St
                 if term.is_empty() {
                     return;
                 }
-                let options =
-                    (FindOptions::CASE_INSENSITIVE | FindOptions::WRAP_AROUND).bits();
+                let options = (FindOptions::CASE_INSENSITIVE | FindOptions::WRAP_AROUND).bits();
                 find.count_matches(&term, options, 10_000);
                 find.search(&term, options, 10_000);
             }
@@ -198,6 +216,40 @@ fn content_blocker_json() -> String {
     serde_json::to_string(&rules).unwrap_or_else(|_| "[]".to_string())
 }
 
+fn add_filter_to_manager(manager: &UserContentManager, filter: &ContentFilter) {
+    let ptr: *mut ffi::WebKitUserContentManager = manager.to_glib_none().0;
+    unsafe {
+        ffi::webkit_user_content_manager_add_filter(ptr, filter.0);
+    }
+}
+
+struct SaveContext {
+    store: *mut ffi::WebKitUserContentFilterStore,
+    manager: UserContentManager,
+}
+
+unsafe extern "C" fn on_filter_saved(
+    _source_object: *mut webkit2gtk::glib::gobject_ffi::GObject,
+    result: *mut webkit2gtk::gio::ffi::GAsyncResult,
+    user_data: webkit2gtk::glib::ffi::gpointer,
+) {
+    let ctx = unsafe { Box::from_raw(user_data.cast::<SaveContext>()) };
+    let mut error: *mut webkit2gtk::glib::ffi::GError = std::ptr::null_mut();
+    let raw_filter =
+        unsafe { ffi::webkit_user_content_filter_store_save_finish(ctx.store, result, &mut error) };
+    if !error.is_null() {
+        let err: webkit2gtk::glib::Error = unsafe { from_glib_full(error) };
+        eprintln!("linux ag engelleyici derlenemedi: {err}");
+        return;
+    }
+    if raw_filter.is_null() {
+        return;
+    }
+    let filter = ContentFilter(raw_filter);
+    add_filter_to_manager(&ctx.manager, &filter);
+    FILTER.with(|f| *f.borrow_mut() = Some(filter));
+}
+
 fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
     let cache_dir = app
         .path()
@@ -211,34 +263,39 @@ fn apply_filter(app: &AppHandle, webview: &Webview, enabled: bool) {
             return;
         }
         if let Some(filter) = FILTER.with(|f| f.borrow().clone()) {
-            UserContentManagerExt::add_filter(&manager, &filter);
+            add_filter_to_manager(&manager, &filter);
             return;
         }
         let Some(cache_dir) = cache_dir else { return };
-        let store = FILTER_STORE.with(|s| {
-            let mut slot = s.borrow_mut();
-            slot.get_or_insert_with(|| {
+        let store_ptr = FILTER_STORE.with(|s| {
+            let mut ptr = s.borrow_mut();
+            if ptr.is_null() {
                 let _ = std::fs::create_dir_all(&cache_dir);
-                UserContentFilterStore::new(&cache_dir.to_string_lossy())
-            })
-            .clone()
+                if let Ok(path_c) = CString::new(cache_dir.to_string_lossy().as_bytes()) {
+                    *ptr = unsafe { ffi::webkit_user_content_filter_store_new(path_c.as_ptr()) };
+                }
+            }
+            *ptr
         });
-        let source = gtk::glib::Bytes::from_owned(content_blocker_json().into_bytes());
-        let manager = manager.clone();
-        store.save(
-            FILTER_ID,
-            &source,
-            None::<&gtk::gio::Cancellable>,
-            move |res| match res {
-                Ok(filter) => {
-                    FILTER.with(|f| *f.borrow_mut() = Some(filter.clone()));
-                    UserContentManagerExt::add_filter(&manager, &filter);
-                }
-                Err(error) => {
-                    eprintln!("linux ag engelleyici derlenemedi: {error}");
-                }
-            },
-        );
+        if store_ptr.is_null() {
+            return;
+        }
+        let Ok(id_c) = CString::new(FILTER_ID) else { return };
+        let source = webkit2gtk::glib::Bytes::from_owned(content_blocker_json().into_bytes());
+        let ctx = Box::into_raw(Box::new(SaveContext {
+            store: store_ptr,
+            manager,
+        }));
+        unsafe {
+            ffi::webkit_user_content_filter_store_save(
+                store_ptr,
+                id_c.as_ptr(),
+                source.to_glib_none().0,
+                std::ptr::null_mut(),
+                Some(on_filter_saved),
+                ctx.cast(),
+            );
+        }
     });
     if let Err(error) = result {
         eprintln!("linux ag engelleyici kurulamadi: {error}");
@@ -255,8 +312,8 @@ pub fn set_adblock(app: &AppHandle, enabled: bool) {
     }
 }
 
-/// Odak web sayfasindayken de kisayollar calissin; sekme icin arama ve ag
-/// seviyesinde engelleyici baglansin.
+/// Odak web sayfasindayken de kisayollar calissin; sekme icin arama, video,
+/// RAM ve ag seviyesinde engelleyici ayarlari baglansin.
 pub fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
     let tab_id = tab_id_of(webview);
     if tab_id.is_some() {
