@@ -10,8 +10,8 @@ use gtk::glib::Propagation;
 use gtk::prelude::*;
 use tauri::{AppHandle, Emitter, Manager, Webview};
 use webkit2gtk::{
-    FindControllerExt, FindOptions, UserContentFilter, UserContentFilterStore,
-    UserContentManagerExt, WebViewExt,
+    CacheModel, FindControllerExt, FindOptions, SettingsExt, UserContentFilter,
+    UserContentFilterStore, UserContentManagerExt, WebContextExt, WebViewExt,
 };
 
 use crate::{Shortcut, run_shortcut, set_zoom, topbar_h, with_browser};
@@ -267,6 +267,20 @@ pub fn attach_shortcuts(app: &AppHandle, webview: &Webview) {
     let app = app.clone();
     let result = webview.with_webview(move |platform| {
         let view = platform.inner();
+
+        // Video (MSE / MediaCapabilities) ve RAM kullanim ayarlari.
+        if tab_id.is_some() {
+            if let Some(settings) = WebViewExt::settings(&view) {
+                settings.set_enable_mediasource(true);
+                settings.set_enable_media_capabilities(true);
+                settings.set_enable_media_stream(true);
+                settings.set_enable_webaudio(true);
+                settings.set_media_playback_requires_user_gesture(false);
+            }
+            if let Some(context) = WebViewExt::context(&view) {
+                context.set_cache_model(CacheModel::DocumentBrowser);
+            }
+        }
 
         // Sayfada arama sonuc sayaci sinyalleri.
         if let Some(id) = tab_id

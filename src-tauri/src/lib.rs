@@ -358,8 +358,14 @@ const BLOCKER_JS: &str = r#"
     const watchVideos = () => {
       for (const v of document.querySelectorAll('video')) bindVideoVol(v);
     };
+    let volObsTimer = 0;
+    const scheduleWatchVideos = () => {
+      if (!volObsTimer) {
+        volObsTimer = setTimeout(() => { volObsTimer = 0; watchVideos(); }, 300);
+      }
+    };
     document.addEventListener('DOMContentLoaded', watchVideos);
-    new MutationObserver(watchVideos).observe(document, { childList: true, subtree: true });
+    new MutationObserver(scheduleWatchVideos).observe(document, { childList: true, subtree: true });
     let volTries = 0;
     const volTimer = setInterval(() => {
       const v = document.querySelector('video');
