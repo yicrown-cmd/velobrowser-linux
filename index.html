@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Velo</title>
+  <link rel="stylesheet" href="/src/style.css" />
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="strip">
+      <ul id="tab-list"></ul>
+      <button id="new-tab" type="button" class="icon" title="Yeni sekme (Ctrl+T)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div id="drag"></div>
+      <button type="button" class="win" data-win="minimize" title="Küçült"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M0 5.5h10"/></svg></button>
+      <button type="button" class="win" data-win="maximize" title="Ekranı kapla"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><g class="full"><path d="M.5.5h9v9h-9z"/></g><g class="restore"><path d="M.5 2.5h7v7h-7zM2.5 2.5v-2h7v7h-2"/></g></svg></button>
+      <button type="button" class="win" data-win="close" title="Kapat"><svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M.5.5l9 9M9.5.5l-9 9"/></svg></button>
+    </nav>
+    <div class="toolbar">
+      <button id="back" type="button" class="icon" title="Geri"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
+      <button id="forward" type="button" class="icon" title="İleri"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <button id="reload" type="button" class="icon" title="Yenile (Ctrl+R)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7"/></svg></button>
+      <form id="address-form">
+        <input id="address" type="text" placeholder="Ara veya adres yaz" spellcheck="false" autocomplete="off" />
+        <button id="star" type="button" title="Yer imine ekle (Ctrl+D)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg></button>
+      </form>
+      <div id="findbar" hidden>
+        <input id="find-input" type="text" placeholder="Sayfada bul" spellcheck="false" autocomplete="off" />
+        <span id="find-count">0/0</span>
+        <button type="button" class="find-btn" data-find="prev" title="Önceki (Shift+Enter)">↑</button>
+        <button type="button" class="find-btn" data-find="next" title="Sonraki (Enter)">↓</button>
+        <button type="button" class="find-btn" data-find="stop" title="Kapat (Esc)">✕</button>
+      </div>
+      <button id="adblock" type="button" aria-pressed="true" title="VBlock"><svg class="siper-logo" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M12 1.5 21.5 5v6.5c0 5.6-3.9 9.4-9.5 11-5.6-1.6-9.5-5.4-9.5-11V5z"/><path d="M7.5 8.5 12 16.5l4.8-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="blocked-count">0</span></button>
+      <button id="update" type="button" hidden></button>
+      <button id="history-button" type="button" class="icon" title="Geçmiş (Ctrl+H)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2"/></svg></button>
+      <button id="zoom-button" type="button" title="Yakınlaştırma" hidden></button>
+      <button id="media-button" type="button" class="icon" title="Medya" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6M19 16V6l2 2"/><circle cx="17" cy="17" r="2"/></svg></button>
+      <button id="downloads-button" type="button" class="icon" title="İndirmeler (Ctrl+J)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></button>
+      <button id="settings" type="button" class="icon" title="Ayarlar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="7"/></svg></button>
+  </div>
+    <div class="marks" id="siperbar" hidden>
+      <svg class="siper-logo" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M12 1.5 21.5 5v6.5c0 5.6-3.9 9.4-9.5 11-5.6-1.6-9.5-5.4-9.5-11V5z"/><path d="M7.5 8.5 12 16.5l4.8-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <strong>VBlock</strong>
+      <span id="siper-info"></span>
+      <button id="siper-toggle" type="button" role="switch" aria-label="VBlock aç/kapat"></button>
+    </div>
+    <div class="marks" hidden>
+      <ul id="mark-list"></ul>
+    </div>
+  </header>
+  <main id="start">
+    <svg viewBox="0 0 1024 1024" width="88" height="88" aria-hidden="true">
+      <rect x="32" y="32" width="960" height="960" rx="224" fill="#4a51a8"/>
+      <path d="M290 300 L500 724 L762 300" fill="none" stroke="#fff" stroke-width="116" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M470 300 L548 456" fill="none" stroke="#c9ccf2" stroke-width="72" stroke-linecap="round"/>
+    </svg>
+    <h1>Velo</h1>
+    <form id="start-form">
+      <input id="start-input" type="text" placeholder="Ara veya adres yaz" spellcheck="false" autocomplete="off" />
+    </form>
+    <p id="start-siper"><svg class="siper-logo" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="s" d="M12 1.5 21.5 5v6.5c0 5.6-3.9 9.4-9.5 11-5.6-1.6-9.5-5.4-9.5-11V5z"/><path d="M7.5 8.5 12 16.5l4.8-8" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></p>
+  </main>
+  <section id="panel" hidden>
+    <div class="card">
+      <h2 id="panel-title"></h2>
+      <p id="panel-text"></p>
+      <div id="engines">
+        <button type="button" data-engine="google" aria-pressed="false"><strong>Google</strong><span>Google hesabınla aynı arama</span></button>
+        <button type="button" data-engine="brave" aria-pressed="false"><strong>Brave</strong><span>Kendi dizinini kullanır</span></button>
+        <button type="button" data-engine="duckduckgo" aria-pressed="false"><strong>DuckDuckGo</strong><span>Gizlilik odaklı</span></button>
+        <button type="button" data-engine="startpage" aria-pressed="false"><strong>Startpage</strong><span>Google sonuçları, aracı üzerinden</span></button>
+      </div>
+      <div id="panel-extra">
+        <button id="import" type="button">Yer imlerini içe aktar (HTML)</button>
+        <input id="import-file" type="file" accept=".html,.htm" hidden />
+      </div>
+      <button id="panel-done" type="button"></button>
+    </div>
+  </section>
+  <section id="history" hidden>
+    <div class="history-box">
+      <header>
+        <h2>Geçmiş</h2>
+        <button id="clear-history" type="button">Geçmişi temizle</button>
+        <button id="history-close" type="button" title="Kapat (Esc)">✕</button>
+      </header>
+      <input id="history-search" type="text" placeholder="Geçmişte ara" spellcheck="false" autocomplete="off" />
+      <ul id="history-list"></ul>
+    </div>
+  </section>
+  <section id="downloads" hidden>
+    <div class="history-box">
+      <header>
+        <h2>İndirmeler</h2>
+        <button id="downloads-close" type="button" title="Kapat (Esc)">✕</button>
+      </header>
+      <ul id="downloads-list"></ul>
+      <footer>
+        <button id="downloads-folder" type="button">Klasörü aç</button>
+        <button id="downloads-clear" type="button">Listeyi temizle</button>
+      </footer>
+    </div>
+  </section>
+  <section id="menu" class="pop" hidden><div class="pop-box"></div></section>
+  <section id="media" class="pop" hidden><div class="pop-box"></div></section>
+  <section id="zoom" class="pop" hidden>
+    <div class="pop-box">
+      <strong id="zoom-value"></strong>
+      <div class="pop-row">
+        <button type="button" data-zoom="-1">−</button>
+        <button type="button" data-zoom="1">+</button>
+        <button type="button" data-zoom="0">Sıfırla</button>
+      </div>
+    </div>
+  </section>
+  <img id="frozen" alt="" hidden />
+  <div id="notice" role="status" hidden></div>
+  <div id="error" role="alert" hidden></div>
+</body>
+</html>

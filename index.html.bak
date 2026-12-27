@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VeloBrowser</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <nav id="topbar">
+      <button id="back" class="icon" type="button" title="Geri" aria-label="Geri"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+      <button id="forward" class="icon" type="button" title="leri" aria-label="leri"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+      <button id="reload" class="icon" type="button" title="Yenile" aria-label="Yenile"><svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5M12 2v3H9"/></svg></button>
+      <div id="strip">
+        <ul id="tab-list" aria-label="Sekmeler"></ul>
+        <button id="new-tab" class="icon" type="button" title="Yeni sekme (Ctrl+T)" aria-label="Yeni sekme">+</button>
+      <form id="address-form">
+        <input id="address" type="text" autocomplete="off" spellcheck="false" placeholder="Ara veya adres yaz" />
+      </form>
+      <select id="engine" aria-label="Arama motoru">
+        <option value="brave">Brave</option>
+        <option value="duckduckgo">DuckDuckGo</option>
+        <option value="startpage">Startpage</option>
+      </select>
+      <button id="adblock" type="button" aria-pressed="true">
+        <svg viewBox="0 0 16 16"><path d="M8 2 3 4v4c0 3 2.500 5 5 6 2.500-1 5-3 5-6V4z"/></svg>
+        <span id="blocked-count">0</span>
+      </button>
+      <p id="error" role="alert" hidden></p>
+    </nav>
+
+    <main id="start" hidden>
+      <form id="start-form">
+        <input id="start-input" type="text" autocomplete="off" spellcheck="false" placeholder="Web'de ara veya adres yaz" />
+      </form>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

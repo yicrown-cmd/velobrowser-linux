@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-marks-bar"
+description = "Enables the set_marks_bar command without any pre-configured scope."
+commands.allow = ["set_marks_bar"]
+
+[[permission]]
+identifier = "deny-set-marks-bar"
+description = "Denies the set_marks_bar command without any pre-configured scope."
+commands.deny = ["set_marks_bar"]

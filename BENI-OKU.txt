@@ -1,0 +1,7 @@
+1) ZIP icindekilerin hepsini D:\ownsearch\velobrowser klasorune cikar.
+2) VS Code'da velobrowser klasorunu ac.
+3) Ustten Terminal > New Terminal.
+4) Sunu yapistir, Enter:
+   powershell -ExecutionPolicy Bypass -File .\guncelle.ps1
+5) Bitince:
+   npm run tauri dev

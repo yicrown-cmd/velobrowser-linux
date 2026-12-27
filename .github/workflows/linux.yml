@@ -1,0 +1,52 @@
+name: Linux Derleme (Test)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux sistem paketlerini kur
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+
+      - name: JavaScript paketlerini kur
+        run: npm install
+
+      - name: Velo Linux paketlerini derle (.AppImage ve .deb)
+        uses: tauri-apps/tauri-action@v0
+        with:
+          args: --bundles appimage,deb --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Derlenen dosyalari indirilebilir yap
+        uses: actions/upload-artifact@v4
+        with:
+          name: velo-linux-test
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb

@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Sadece arayuz",
+  "webviews": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-init",
+    "allow-new-tab",
+    "allow-switch-tab",
+    "allow-close-tab",
+    "allow-shortcut",
+    "allow-navigate",
+    "allow-history-action",
+    "allow-set-adblock",
+    "allow-window-action",
+    "allow-find-in-page",
+    "allow-set-marks-bar",
+    "allow-set-overlay",
+    "allow-check-update",
+    "allow-install-update", "allow-clear-data", "allow-open-downloads", "allow-set-side-panel", "allow-move-tab", "allow-tab-action", "allow-media-action", "allow-set-zoom", "allow-page-image"
+  ]
+}
